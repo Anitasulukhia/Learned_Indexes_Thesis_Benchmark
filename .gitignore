@@ -1,0 +1,17 @@
+# Build output
+learned_index_benchmark/build/
+
+# Python
+__pycache__/
+*.pyc
+.venv/
+
+# macOS
+.DS_Store
+
+# IDE
+.idea/
+real_life_data/*.csv
+
+# Datasets (large binary files — regenerate with data generation scripts)
+learned_index_benchmark/data/*.bin

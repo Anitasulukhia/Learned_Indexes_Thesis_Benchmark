@@ -1,0 +1,5 @@
+dataset,structure,build_ms,point_median_ns,point_p99_ns,range_median_ns,range_p99_ns,memory_kb
+duplicate_1M,BPTree,54.82,108.252,130.07,7330.79,7338.61,16613
+duplicate_1M,RMI,7.946,59.0729,61.5021,109.806,116.438,7828
+composite_1M,BPTree,36.5601,40.5179,41.7788,2543.32,2557.98,16613
+composite_1M,RMI,7.38333,24.7407,25.3624,77.7097,79.3694,7828

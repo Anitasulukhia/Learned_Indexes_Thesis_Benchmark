@@ -1,0 +1,24 @@
+{
+    "uniform": {
+        "dataset": "Uniform",
+        "count": 1000000,
+        "min": 0,
+        "max": 1999999,
+        "mean": 999819.999279,
+        "std_dev": 577570.4115881526,
+        "avg_gap": 2.000001000001,
+        "max_gap": 20,
+        "min_gap": 1
+    },
+    "lognormal": {
+        "dataset": "Lognormal",
+        "count": 1000000,
+        "min": 25183,
+        "max": 1999993,
+        "mean": 852805.213412,
+        "std_dev": 485716.89558191225,
+        "avg_gap": 1.9748119748119748,
+        "max_gap": 1327,
+        "min_gap": 1
+    }
+}

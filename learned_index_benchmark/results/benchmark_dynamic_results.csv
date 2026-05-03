@@ -1,0 +1,7 @@
+dataset,structure,build_ms,insert_median_ns,insert_p99_ns,query_median_ns,query_p99_ns
+uniform,BPTree,24.9467,125,250,53.2424,53.3899
+uniform,RMI_buffer,6.69058,42,125,18.3,18.3517
+lognormal,BPTree,24.2012,166,375,53.1186,53.2639
+lognormal,RMI_buffer,5.10862,42,125,30.3794,30.455
+nyc_taxi,BPTree,22.0993,125,417,53.0099,54.7535
+nyc_taxi,RMI_buffer,4.7575,42,125,33.0793,33.1879
