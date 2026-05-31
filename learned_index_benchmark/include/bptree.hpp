@@ -52,7 +52,6 @@ public:
         return pos < leaf->n && leaf->keys[pos] == key;
     }
 
-    // Returns the total number of times key appears (>1 when duplicates are stored).
     int count_key(int64_t key) const {
         const LeafNode* leaf = find_leaf(key);
         int pos = lb_leaf(leaf, key);
@@ -159,4 +158,5 @@ private:
     }
 };
 
-} // namespace bpt
+} 
+

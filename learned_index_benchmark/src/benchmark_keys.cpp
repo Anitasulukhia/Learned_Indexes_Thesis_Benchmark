@@ -1,42 +1,3 @@
-// benchmark_keys.cpp
-//
-// Benchmarks two key-distribution scenarios that directly address the thesis's
-// theoretical claims about how key characteristics affect index performance:
-//
-// ── Scenario 1: DUPLICATE KEYS (duplicate_1M) ────────────────────────────────
-//   1M lognormal keys quantized to the nearest 20 (~90% duplication rate).
-//   Duplicates are KEPT — both structures store all 1M entries. ~96K distinct
-//   values exist; the average key appears ~10.4 times, the hottest 41 times.
-//
-//   Point queries use count_key() — "find ALL records with this key" — the
-//   realistic operation on a non-unique index.
-//
-//   Expected findings:
-//     B+Tree  — cost scales with the duplicate count of the queried key:
-//               a hot key with 500 copies requires scanning 500 leaf entries.
-//     RMI     — duplicates inflate max_error because the same key occupies many
-//               consecutive positions; the binary-search correction window widens
-//               proportionally, increasing query latency for hot keys.
-//
-// ── Scenario 2: COMPOSITE KEYS (composite_1M) ────────────────────────────────
-//   1M keys with 300 groups of non-uniform sizes (power-law: largest group
-//   ~50K keys, smallest ~300 keys), mirroring real structures like
-//   (category_id, product_id).  key = group_offset + suffix.
-//   The non-uniform sizes break any accidental leaf/group alignment.
-//
-//   Range queries are prefix-scans: retrieve all keys for a random group.
-//   Group sizes vary, so range query cost varies realistically.
-//
-//   Expected findings:
-//     B+Tree  — inter-cluster gaps are irrelevant; prefix-range scans walk the
-//               leaf chain, cost proportional to group size.
-//     RMI     — non-uniform group sizes mean some leaf models cover regions with
-//               large inter-cluster gaps, inflating max_error vs uniform data.
-//
-// Output: results/benchmark_keys_results.csv
-//   Columns: dataset, structure, build_ms, point_median_ns, point_p99_ns,
-//            range_median_ns, range_p99_ns, memory_kb
-
 #include <algorithm>
 #include <chrono>
 #include <cstdint>
@@ -68,7 +29,6 @@ static void pin_to_core() {
 #endif
 }
 
-// ── Statistics ────────────────────────────────────────────────────────────────
 
 static double median(std::vector<double> v) {
     std::sort(v.begin(), v.end());
@@ -87,7 +47,6 @@ static double mean_of(const std::vector<double>& v) {
     double s = 0; for (double x : v) s += x; return s / v.size();
 }
 
-// ── I/O ───────────────────────────────────────────────────────────────────────
 
 static std::vector<int64_t> read_bin(const std::string& path) {
     std::ifstream f(path, std::ios::binary | std::ios::ate);
@@ -107,7 +66,6 @@ static std::vector<std::pair<int64_t,int64_t>> read_range_bin(const std::string&
     return out;
 }
 
-// ── Cache flush & CPU warm-up ─────────────────────────────────────────────────
 
 static void flush_cache() {
     static constexpr size_t FLUSH_BYTES = 64ULL * 1024 * 1024;
@@ -125,7 +83,6 @@ static void cpu_warmup() {
     (void)x;
 }
 
-// ── Result ────────────────────────────────────────────────────────────────────
 
 struct KeysResult {
     std::string dataset;
@@ -163,7 +120,6 @@ static int choose_num_leaves(size_t n) {
     return std::max(100, std::min(10000, (nl / 100) * 100));
 }
 
-// ── B+Tree bench ──────────────────────────────────────────────────────────────
 
 static KeysResult bench_bptree(
     const std::string&                          name,
@@ -228,7 +184,6 @@ static KeysResult bench_bptree(
     return r;
 }
 
-// ── RMI bench ─────────────────────────────────────────────────────────────────
 
 static KeysResult bench_rmi(
     const std::string&                          name,
@@ -280,7 +235,6 @@ static KeysResult bench_rmi(
     return r;
 }
 
-// ── CSV writer ────────────────────────────────────────────────────────────────
 
 static void write_csv(const std::vector<KeysResult>& results, const std::string& path) {
     std::ofstream f(path);
@@ -301,7 +255,6 @@ static void write_csv(const std::vector<KeysResult>& results, const std::string&
     std::cout << "Results written to " << path << "\n";
 }
 
-// ── main ──────────────────────────────────────────────────────────────────────
 
 int main(int argc, char** argv) {
     pin_to_core();
@@ -320,7 +273,6 @@ int main(int argc, char** argv) {
 
     std::vector<KeysResult> all_results;
 
-    // ── Scenario 1: Duplicate keys ────────────────────────────────────────────
 
     {
         std::string keys_file  = data_dir + "/duplicate_1M.bin";
@@ -370,7 +322,6 @@ int main(int argc, char** argv) {
         }
     }
 
-    // ── Scenario 2: Composite keys ────────────────────────────────────────────
 
     {
         std::string keys_file  = data_dir + "/composite_1M.bin";

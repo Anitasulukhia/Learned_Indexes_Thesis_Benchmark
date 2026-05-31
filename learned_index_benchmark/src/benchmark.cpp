@@ -75,10 +75,7 @@ static std::vector<std::pair<int64_t,int64_t>> read_range_bin(const std::string&
     return out;
 }
 
-// Flush CPU caches by touching a large buffer that exceeds the last-level cache.
-// This ensures both structures start timed runs from the same cold-cache state
-// for the index data (the warmup inside time_batch then brings only the tested
-// structure's working set back into cache before the timed trials).
+
 static void flush_cache() {
     // 64 MB is larger than any Apple M1/M2/M3 LLC (12–24 MB).
     static constexpr size_t FLUSH_BYTES = 64ULL * 1024 * 1024;
@@ -88,8 +85,6 @@ static void flush_cache() {
     (void)sink;
 }
 
-// CPU burn-in: run a tight loop long enough for the CPU to reach stable
-// performance frequency before any timed measurement starts.
 static void cpu_warmup() {
     volatile uint64_t x = 1;
     auto deadline = Clock::now() + std::chrono::milliseconds(500);
@@ -112,10 +107,6 @@ struct BenchResult {
     double      range_median_ns;
     double      range_p99_ns;
     double      range_stddev_ns;
-    // Explicit structural memory (no RSS — RSS is unreliable when the allocator
-    // reuses pages freed by the previous structure in the same process).
-    // For B+Tree: sum of all allocated node bytes (tracked during insert).
-    // For RMI:    model weights + the sorted keys array it requires in memory.
     size_t      memory_bytes;
     int         rmi_max_error;
     int         num_leaves;
@@ -126,7 +117,7 @@ static constexpr int BATCH_REPEATS = 3;
 
 template<typename QueryFn>
 static std::vector<double> time_batch(size_t batch_size, QueryFn fn) {
-    fn(); // warm-up
+    fn();
     std::vector<double> per_op_ns(N_TRIALS);
     for (int t = 0; t < N_TRIALS; ++t) {
         int64_t t0 = now_ns();
@@ -156,9 +147,7 @@ static BenchResult bench_bptree(
     int64_t t1 = now_ns();
 
     r.build_ms     = (double)(t1 - t0) / 1e6;
-    // Use the tree's own byte counter — RSS delta is unreliable because the
-    // allocator reuses OS pages freed by the previous structure in the same
-    // process run, which makes RSS deltas near-zero for all but the first build.
+
     r.memory_bytes = tree.memory_bytes();
 
     {
@@ -224,8 +213,6 @@ static BenchResult bench_rmi(
 
     r.build_ms      = (double)(t1 - t0) / 1e6;
     r.rmi_max_error = idx.max_error();
-    // model_bytes() now includes the owned sorted keys array + model weights
-    // + both buffers (insert and delete).  No external addition needed.
     r.memory_bytes  = (size_t)idx.model_bytes();
 
     {
@@ -291,7 +278,6 @@ int main(int argc, char** argv) {
 
     std::filesystem::create_directories("results");
 
-    // Burn-in: bring CPU to stable operating frequency before any measurement.
     std::cout << "CPU warm-up (500 ms)...\n";
     cpu_warmup();
 

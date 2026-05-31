@@ -17,7 +17,6 @@
 #include <pthread.h>
 #endif
 
-// ── Timing ────────────────────────────────────────────────────────────────────
 using Clock = std::chrono::steady_clock;
 using NS    = std::chrono::nanoseconds;
 
@@ -31,7 +30,6 @@ static void pin_to_core() {
 #endif
 }
 
-// ── Statistics ────────────────────────────────────────────────────────────────
 static double mean_of(const std::vector<double>& v) {
     double s = 0; for (double x : v) s += x; return s / v.size();
 }
@@ -52,7 +50,6 @@ static double stddev(const std::vector<double>& v) {
     return std::sqrt(sq / v.size());
 }
 
-// ── I/O ───────────────────────────────────────────────────────────────────────
 static std::vector<int64_t> read_bin(const std::string& path) {
     std::ifstream f(path, std::ios::binary | std::ios::ate);
     if (!f) { std::cerr << "ERROR: cannot open " << path << "\n"; std::exit(1); }
@@ -62,7 +59,6 @@ static std::vector<int64_t> read_bin(const std::string& path) {
     return buf;
 }
 
-// ── Cache flush & CPU warm-up ─────────────────────────────────────────────────
 static void flush_cache() {
     static constexpr size_t FLUSH_BYTES = 64ULL * 1024 * 1024;
     static std::vector<char> buf(FLUSH_BYTES, 1);
@@ -78,25 +74,18 @@ static void cpu_warmup() {
     (void)x;
 }
 
-// ── Constants ─────────────────────────────────────────────────────────────────
 static constexpr double TRAIN_FRACTION    = 0.70;
 static constexpr int    SPLIT_SEED        = 42;
 static constexpr int    INSERT_SEED       = 43;
-static constexpr int    N_TRIALS          = 15;   // post-update batch timing
+static constexpr int    N_TRIALS          = 15;   
 static constexpr int    BATCH_REPEATS     = 3;
 static constexpr int    RMI_BUFFER_CAP    = 1000;
 
-// Checkpoint probing (PART B)
-// READ_EVERY is intentionally NOT a multiple of RMI_BUFFER_CAP (1000).
-// 7500 % 1000 = 500  →  at every checkpoint the RMI buffer is exactly
-// half-full, giving a consistent, non-trivial buffer_size to report.
-// 300 000 / 7 500 = 40 checkpoints  → good resolution across the insert phase.
-static constexpr int READ_EVERY         = 7500;  // inserts between checkpoints
-static constexpr int CHECKPOINT_QUERIES = 1000;  // individual reads per probe
 
-// ── Structs ───────────────────────────────────────────────────────────────────
+static constexpr int READ_EVERY         = 7500;  
+static constexpr int CHECKPOINT_QUERIES = 1000;  
 
-// PART A — summary result (one row per dataset×structure in the summary CSV)
+
 struct DynamicResult {
     std::string dataset;
     std::string structure;
@@ -123,42 +112,25 @@ struct DynamicResult {
     double query_stddev_ns;
 };
 
-// PART B — one row per checkpoint probe in the mixed CSV
 struct CheckpointReading {
     std::string dataset;
     std::string structure;
-    int         checkpoint_num;   // 0 = baseline before first insert
-    size_t      inserts_done;     // how many inserts have been processed
-    double      inserts_pct;      // inserts_done / n_inserts * 100
+    int         checkpoint_num;   
+    size_t      inserts_done;     
+    double      inserts_pct;     
 
-    // Read latency at this moment (CHECKPOINT_QUERIES individual queries)
     double      read_median_ns;
     double      read_mean_ns;
     double      read_p99_ns;
 
-    // RMI-only fields (-1 for B+Tree)
-    int         rmi_buffer_size;    // how many keys are currently in the buffer
-    int         rmi_buffer_pct;     // buffer_size / buffer_capacity * 100
-    int         rmi_merges_so_far;  // total flush+retrain cycles completed
-    int         rmi_max_error;      // current model max_error
+    int         rmi_buffer_size;    
+    int         rmi_buffer_pct;    
+    int         rmi_merges_so_far; 
+    int         rmi_max_error;      
 };
 
-// ── Checkpoint probe ──────────────────────────────────────────────────────────
-// Measures read latency mid-insert-phase by timing CHECKPOINT_QUERIES queries
-// as a single batch (CP_RUNS times), then dividing.
-//
-// Why batch timing instead of per-query timing:
-//   The Apple M1 steady_clock ticks in ~42 ns steps.  A single RMI find()
-//   on uniform data takes ~18 ns — less than one tick — so per-query
-//   now_ns() calls return 0 or 42 with nothing in between.  Batching
-//   1000 queries produces a total time of ~18 ms, far above clock resolution,
-//   giving accurate fractional-nanosecond per-op results.  This matches the
-//   methodology used in the static benchmark.
-//
-// No cache flush before probing — this is intentional.  The probe captures
-// realistic mixed-workload latency: whatever the cache state is at this
-// exact moment in the insert phase is what a real client would experience.
-static constexpr int CP_RUNS = 5;   // batch repetitions per probe for statistics
+
+static constexpr int CP_RUNS = 5;  
 
 template<typename FindFn>
 static CheckpointReading probe(
@@ -176,12 +148,10 @@ static CheckpointReading probe(
 {
     volatile bool sink = false;
 
-    // One warmup pass — brings the index's working set into cache, matching
-    // what a client that recently issued queries would experience.
+
     for (int64_t q : qkeys) sink ^= find_fn(q);
 
-    // CP_RUNS timed passes — each pass runs the full query batch once.
-    // per_op = total_batch_time / CHECKPOINT_QUERIES  (sub-ns resolution).
+
     std::vector<double> run_ns;
     run_ns.reserve(CP_RUNS);
     for (int r = 0; r < CP_RUNS; ++r) {
@@ -210,7 +180,6 @@ static CheckpointReading probe(
     return cp;
 }
 
-// ── Timed batch helper (PART A post-update queries) ───────────────────────────
 template<typename Fn>
 static std::vector<double> time_batch(size_t batch_size, Fn fn) {
     fn();
@@ -229,7 +198,6 @@ static int choose_num_leaves(size_t n) {
     return std::max(100, std::min(10000, (nl / 100) * 100));
 }
 
-// ── B+Tree bench ─────────────────────────────────────────────────────────────
 static void bench_bptree_dynamic(
     const std::string&          name,
     const std::vector<int64_t>& train_keys,
@@ -249,7 +217,6 @@ static void bench_bptree_dynamic(
     summary.rmi_max_error_initial = -1;
     summary.rmi_max_error_final   = -1;
 
-    // Build on 70 %
     {
         int64_t t0 = now_ns();
         bpt::BPTree tmp;
@@ -263,11 +230,9 @@ static void bench_bptree_dynamic(
     size_t n_inserts = insert_keys_shuffled.size();
     auto bpt_find    = [&](int64_t q){ return tree.find(q); };
 
-    // Checkpoint 0: baseline read latency before any inserts
     checkpoints.push_back(probe(name, "BPTree", 0, 0, n_inserts,
                                 cp_query_keys, bpt_find));
 
-    // Insert phase with interleaved checkpoint probes
     std::vector<double> insert_ns;
     insert_ns.reserve(n_inserts);
     int cp_num = 1;
@@ -279,7 +244,6 @@ static void bench_bptree_dynamic(
         int64_t e = now_ns();
         insert_ns.push_back((double)(e - s));
 
-        // Probe reads every READ_EVERY inserts
         if ((int)(i + 1) % READ_EVERY == 0) {
             checkpoints.push_back(probe(name, "BPTree",
                                         cp_num++, i + 1, n_inserts,
@@ -293,7 +257,6 @@ static void bench_bptree_dynamic(
     summary.insert_p99_ns    = percentile(insert_ns, 99);
     summary.insert_stddev_ns = stddev(insert_ns);
 
-    // Post-update batch query (PART A)
     {
         volatile bool sink = false;
         flush_cache();
@@ -307,7 +270,6 @@ static void bench_bptree_dynamic(
     }
 }
 
-// ── RMI + buffer bench ────────────────────────────────────────────────────────
 static void bench_rmi_dynamic(
     const std::string&          name,
     const std::vector<int64_t>& train_keys,
@@ -327,7 +289,6 @@ static void bench_rmi_dynamic(
 
     int nl = choose_num_leaves(train_keys.size());
 
-    // Build on 70 %
     {
         int64_t t0 = now_ns();
         rmi::RMI tmp;
@@ -342,13 +303,11 @@ static void bench_rmi_dynamic(
     size_t n_inserts = insert_keys_shuffled.size();
     auto rmi_find    = [&](int64_t q){ return idx.find(q); };
 
-    // Checkpoint 0: baseline read latency before any inserts
     checkpoints.push_back(probe(name, "RMI_buffer", 0, 0, n_inserts,
                                 cp_query_keys, rmi_find,
                                 idx.buffer_size(), buffer_capacity,
                                 idx.merge_count(), idx.max_error()));
 
-    // Insert phase with interleaved checkpoint probes
     std::vector<double> insert_ns;
     insert_ns.reserve(n_inserts);
     int cp_num   = 1;
@@ -375,7 +334,6 @@ static void bench_rmi_dynamic(
     summary.insert_p99_ns    = percentile(insert_ns, 99);
     summary.insert_stddev_ns = stddev(insert_ns);
 
-    // Final flush + PART A post-update batch queries
     idx.flush();
     summary.rmi_merge_count    = idx.merge_count();
     summary.rmi_max_error_final = idx.max_error();
@@ -393,9 +351,7 @@ static void bench_rmi_dynamic(
     }
 }
 
-// ── CSV writers ───────────────────────────────────────────────────────────────
 
-// PART A — summary
 static void write_summary_csv(const std::vector<DynamicResult>& results,
                                const std::string& path) {
     std::ofstream f(path);
@@ -414,7 +370,6 @@ static void write_summary_csv(const std::vector<DynamicResult>& results,
     std::cout << "Summary written to  " << path << "\n";
 }
 
-// PART B — per-checkpoint mixed read/write data
 static void write_mixed_csv(const std::vector<CheckpointReading>& cps,
                              const std::string& path) {
     std::ofstream f(path);
@@ -431,7 +386,6 @@ static void write_mixed_csv(const std::vector<CheckpointReading>& cps,
     std::cout << "Mixed R/W data written to " << path << "\n";
 }
 
-// ── main ─────────────────────────────────────────────────────────────────────
 int main(int argc, char** argv) {
     pin_to_core();
 
@@ -483,7 +437,6 @@ int main(int argc, char** argv) {
 
         std::cout << "=== Dataset: " << ds.name << " ===\n";
 
-        // Load, sort, deduplicate
         auto all_keys = read_bin(ds.keys_file);
         std::sort(all_keys.begin(), all_keys.end());
         all_keys.erase(std::unique(all_keys.begin(), all_keys.end()),
@@ -499,7 +452,6 @@ int main(int argc, char** argv) {
                   << "  |  Checkpoints: "
                   << (n_insert / READ_EVERY) << " + baseline\n";
 
-        // Random 70/30 split
         std::vector<size_t> idx(n_total);
         std::iota(idx.begin(), idx.end(), 0);
         { std::mt19937_64 rng(SPLIT_SEED); std::shuffle(idx.begin(), idx.end(), rng); }
@@ -519,13 +471,11 @@ int main(int argc, char** argv) {
 
         auto point_q = read_bin(ds.point_file);
 
-        // Fixed set of CHECKPOINT_QUERIES keys used at every probe.
-        // Taken from the front of point_q (already randomised at generation time).
+
         std::vector<int64_t> cp_query_keys(
             point_q.begin(),
             point_q.begin() + std::min((size_t)CHECKPOINT_QUERIES, point_q.size()));
 
-        // ── B+Tree ──────────────────────────────────────────────────────────
         std::cout << "  [1/2] B+ Tree  (inserts + read probes)...";
         std::cout.flush();
         {
@@ -558,7 +508,6 @@ int main(int argc, char** argv) {
             for (auto& c : cps) all_checkpoints.push_back(c);
         }
 
-        // ── RMI + buffer layer ───────────────────────────────────────────────
         std::cout << "  [2/2] RMI+buf  (inserts + read probes)...";
         std::cout.flush();
         {

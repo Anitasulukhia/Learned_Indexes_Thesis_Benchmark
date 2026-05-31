@@ -1,21 +1,3 @@
-"""
-Generates two datasets for the duplicate/composite key benchmarks:
-
-1. duplicate_1M — 1M keys WITH duplicates kept (~90% duplication rate).
-   Source: 1M lognormal samples quantized to the nearest 20 (simulating e.g.
-   sensor readings rounded to 2 significant figures, or prices in cents).
-   ~96K distinct values remain; hot values appear ~10 times on average,
-   tail values once or twice.  Full 1M entries stored sorted — duplicates kept.
-
-2. composite_1M — 1M composite keys with non-uniform group sizes (power law).
-   key = group_offset[g] + suffix,  g ∈ [0, 299], suffix ∈ [0, group_size[g]).
-   Group sizes follow a power law (largest ~75K, smallest ~1K), mirroring
-   real structures like (category_id, product_id).
-
-Both datasets get histogram + CDF plots matching the style of generate_data.py.
-Output goes to ../learned_index_benchmark/data/ and ../plots/.
-"""
-
 import numpy as np
 from scipy.stats import lognorm
 import matplotlib.pyplot as plt
@@ -32,9 +14,8 @@ rng = np.random.default_rng(SEED)
 N          = 1_000_000
 MU_LOG     = 13.5
 SIGMA_LOG  = 0.75
-QUANT_STEP = 20     # round to nearest 20 → ~90% duplication rate
+QUANT_STEP = 20     
 
-# ── Plotting helper (same style as generate_data.py) ──────────────────────────
 
 def save_styled_plot(data, title_prefix, filename):
     fig, (ax1, ax2) = plt.subplots(1, 2, figsize=(14, 6))
@@ -57,7 +38,6 @@ def save_styled_plot(data, title_prefix, filename):
     plt.close()
     print(f"  Plot saved → plots/{filename}")
 
-# ── Dataset 1: Duplicate-kept lognormal (1M entries, ~90% duplicates) ─────────
 
 print("Generating duplicate dataset (1M lognormal keys, quantized, duplicates kept)...")
 
@@ -80,12 +60,10 @@ print(f"  Avg copies/key:  {len(dup_keys)/len(unique_vals):.1f}")
 print(f"  Max copies/key:  {counts.max()}  (hottest value: {unique_vals[counts.argmax()]:,})")
 print(f"  Keys appearing once: {(counts == 1).sum():,}")
 
-# Point queries: uniform over distinct values (tests full cost spectrum)
 n_pq = min(20_000, len(unique_vals))
 pq_dup = np.sort(rng.choice(unique_vals, size=n_pq, replace=False).astype(np.int64))
 pq_dup.tofile(f"{DATA_DIR}/point_queries_duplicate_20K.bin")
 
-# Range queries: width = 1% of domain
 dup_range_width = int((int(dup_keys[-1]) - int(dup_keys[0])) * 0.01)
 lo = rng.integers(int(dup_keys[0]), int(dup_keys[-1]) - dup_range_width, size=2_000)
 hi = lo + dup_range_width
@@ -95,7 +73,6 @@ print(f"  Range width:     {dup_range_width:,}")
 
 save_styled_plot(dup_keys, "Duplicate (lognormal, quantized)", "duplicate_distribution.png")
 
-# ── Dataset 2: Composite keys, non-uniform group sizes (power law) ─────────────
 
 print("\nGenerating composite-key dataset (300 groups, power-law sizes, 1M total)...")
 
@@ -127,11 +104,9 @@ print(f"  Largest group:  {group_sizes[0]:,} keys  (group 0)")
 print(f"  Smallest group: {group_sizes[-1]:,} keys  (group {N_GROUPS-1})")
 print(f"  Median group:   {int(np.median(group_sizes)):,} keys")
 
-# Point queries
 pq_comp = np.sort(rng.choice(comp_keys, size=100_000, replace=False).astype(np.int64))
 pq_comp.tofile(f"{DATA_DIR}/point_queries_composite_100K.bin")
 
-# Prefix-range queries
 rand_groups = rng.integers(0, N_GROUPS, size=10_000)
 lo_arr = np.array([offsets[g]                      for g in rand_groups], dtype=np.int64)
 hi_arr = np.array([offsets[g] + group_sizes[g] - 1 for g in rand_groups], dtype=np.int64)
@@ -140,7 +115,6 @@ print(f"  Range queries:  10K prefix-scans, avg {group_sizes[rand_groups].mean()
 
 save_styled_plot(comp_keys, "Composite (300 groups, power-law sizes)", "composite_distribution.png")
 
-# ── Sanity checks ──────────────────────────────────────────────────────────────
 
 print("\nRunning sanity checks...")
 

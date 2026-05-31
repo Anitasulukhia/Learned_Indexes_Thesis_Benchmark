@@ -102,7 +102,7 @@ static std::vector<double> time_batch(size_t batch_size, Fn fn) {
 struct DedupResult {
     std::string structure;
     double      build_ms;
-    int         n_keys_stored; // 1M for standard, ~96K for dedup
+    int         n_keys_stored; 
     int         max_error;
     double      point_median_ns;
     double      point_p99_ns;
@@ -133,7 +133,6 @@ static DedupResult bench_rmi_standard(
     r.max_error     = idx.max_error();
     r.memory_kb     = idx.model_bytes() / 1024;
 
-    // Point queries — count_key()
     {
         volatile int sink = 0;
         flush_cache();
@@ -145,7 +144,6 @@ static DedupResult bench_rmi_standard(
         r.point_p99_ns    = percentile(trials, 99);
     }
 
-    // Range queries
     {
         volatile int sink = 0;
         flush_cache();
@@ -177,7 +175,6 @@ static DedupResult bench_rmi_dedup(
     r.max_error     = idx.max_error();
     r.memory_kb     = idx.model_bytes() / 1024;
 
-    // Point queries — count_key()
     {
         volatile int sink = 0;
         flush_cache();
@@ -189,7 +186,6 @@ static DedupResult bench_rmi_dedup(
         r.point_p99_ns    = percentile(trials, 99);
     }
 
-    // Range queries
     {
         volatile int sink = 0;
         flush_cache();
@@ -251,7 +247,6 @@ int main() {
 
     std::sort(keys.begin(), keys.end());
 
-    // Distinct key stats
     {
         int64_t prev = std::numeric_limits<int64_t>::min();
         int n_distinct = 0;
@@ -270,7 +265,6 @@ int main() {
                   << "  hottest key   : " << max_count      << " copies\n\n";
     }
 
-    // Run benchmarks
     std::cout << "[1/2] Standard RMI (trained on all 1M keys)...\n";
     auto std_r = bench_rmi_standard(keys, point_q, range_q);
     print_result(std_r);
@@ -279,7 +273,6 @@ int main() {
     auto ded_r = bench_rmi_dedup(keys, point_q, range_q);
     print_result(ded_r);
 
-    // Summary comparison
     double point_speedup = std_r.point_median_ns / ded_r.point_median_ns;
     double range_speedup = std_r.range_median_ns / ded_r.range_median_ns;
     double mem_reduction = static_cast<double>(std_r.memory_kb) / ded_r.memory_kb;
@@ -295,7 +288,6 @@ int main() {
               << "  memory:         " << std_r.memory_kb << " KB → "
               << ded_r.memory_kb << " KB  (" << mem_reduction << "× smaller)\n\n";
 
-    // Write CSV
     const std::string out_path = RESULTS_DIR + "/benchmark_dedup_results.csv";
     std::ofstream csv(out_path);
     csv << "structure,build_ms,n_keys_stored,max_error,"

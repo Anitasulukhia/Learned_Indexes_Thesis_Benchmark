@@ -1,15 +1,3 @@
-"""
-Creates:
-1. Uniform dataset (1M keys)
-2. Log-normal skewed dataset (1M keys)
-
-Also generates:
-Each for different datasets
-• point queries (100K)
-• range queries (10K)
-
-"""
-
 import numpy as np
 import os
 import matplotlib.pyplot as plt
@@ -36,7 +24,6 @@ os.makedirs(PLOT_DIR, exist_ok=True)
 
 rng = np.random.default_rng(SEED)
 
-# UNIFORM DATASET
 
 print("Generating uniform dataset...")
 
@@ -50,35 +37,27 @@ uniform_keys.astype(np.int64).tofile(f"{DATA_DIR}/uniform_1M.bin")
 
 print("Uniform dataset saved")
 
-# LOGNORMAL DATASET
 
 print("Generating lognormal dataset...")
 
-# mu_log shifts the peak, sigma_log controls the width of the hump
 mu_log = 13.5
 sigma_log = 0.75
 
-# 1. Generate more samples than needed to account for duplicates after rounding
 oversample_factor = 2.0
 u = rng.uniform(0, 1, size=int(N_KEYS * oversample_factor))
 
-# 2. Transform uniform noise into log-normal distribution
 samples = lognorm.ppf(u, s=sigma_log, scale=np.exp(mu_log))
 
-# 3. Clean the synthetic_data: Round to integers, keep unique, stay in bounds
 keys = np.unique(np.round(samples).astype(np.int64))
 keys = keys[(keys >= KEY_MIN) & (keys <= KEY_MAX)]
 
-# 4. Check if we have enough. if not decrease sigma or increase oversample
 if len(keys) < N_KEYS:
     raise ValueError(f"Could only find {len(keys)} unique keys. Decrease SIGMA or check range.")
 
-# 5. Finalize: Shuffle to pick a random subset, then sort
 rng.shuffle(keys)
 keys = keys[:N_KEYS]
 keys.sort()
 
-# Final checks
 assert len(keys) == N_KEYS
 assert np.all(np.diff(keys) > 0)
 
@@ -89,14 +68,12 @@ print("Lognormal dataset saved successfully.")
 def save_styled_plot(data, title_prefix, filename):
     fig, (ax1, ax2) = plt.subplots(1, 2, figsize=(14, 6))
 
-    # Left Plot: Distribution (Histogram)
     ax1.hist(data, bins=100, color='skyblue', edgecolor='black', alpha=0.8)
     ax1.set_title(f"Distribution of Keys ({title_prefix})")
     ax1.set_xlabel("Key Value")
     ax1.set_ylabel("Frequency")
     ax1.grid(axis='y', linestyle='--', alpha=0.7)
 
-    # Right Plot: CDF
     cdf_y = np.arange(1, len(data) + 1) / len(data)
     ax2.plot(data, cdf_y, color='red', linewidth=2)
     ax2.set_title(f"Cumulative Distribution Function ({title_prefix})")
@@ -109,15 +86,12 @@ def save_styled_plot(data, title_prefix, filename):
     plt.close()
 
 
-# Use the function for both datasets
 save_styled_plot(uniform_keys, "Uniform", "uniform_distribution.png")
 save_styled_plot(keys, "Lognormal", "lognormal_distribution.png")
 
-# QUERY GENERATION
 
 print("Generating query workloads...")
 
-# point queries from existing keys
 
 point_queries_uniform = rng.choice(uniform_keys, size=POINT_QUERIES, replace=False)
 point_queries_uniform.sort()
@@ -134,14 +108,13 @@ point_queries_uniform.astype(np.int64).tofile(
 point_queries_lognormal.astype(np.int64).tofile(
     f"{DATA_DIR}/point_queries_lognormal_100K.bin"
 )
-# range queries
-# Uniform
+
+
 range_width_uniform = int((uniform_keys[-1] - uniform_keys[0]) * 0.01)
 lo = rng.integers(uniform_keys[0], uniform_keys[-1] - range_width_uniform, size=RANGE_QUERIES)
 hi = lo + range_width_uniform
 np.stack([lo, hi], axis=1).astype(np.int64).tofile(f"{DATA_DIR}/range_queries_uniform_10K.bin")
 
-# Lognormal
 range_width_lognormal = int((keys[-1] - keys[0]) * 0.01)
 lo = rng.integers(keys[0], keys[-1] - range_width_lognormal, size=RANGE_QUERIES)
 hi = lo + range_width_lognormal
@@ -150,7 +123,7 @@ np.stack([lo, hi], axis=1).astype(np.int64).tofile(f"{DATA_DIR}/range_queries_lo
 
 print("Query workloads saved")
 
-# METADATA & STATISTICS
+
 
 def get_stats(data, name):
     gaps = np.diff(data)
@@ -184,7 +157,6 @@ with open(f"{DATA_DIR}/metadata.json", "w") as f:
 
 print(f"\nMetadata saved to {DATA_DIR}/metadata.json")
 
-# SANITY CHECKS
 
 print("Running sanity checks...")
 
